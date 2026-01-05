@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DISC Profiler</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            discD: '#EF4444',
+            discI: '#3B82F6',
+            discS: '#10B981',
+            discC: '#F59E0B',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-gradient-to-br from-gray-50 to-gray-100">
+
+<div class="min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <div class="bg-gradient-to-r from-blue-600 to-blue-800 p-6 text-white">
+    <h1 class="text-4xl font-bold">DISC Personality Profiler</h1>
+    <p class="text-blue-100 text-xl">LinkedIn DISC + Meeting Prep Intelligence</p>
+  </div>
+
+  <!-- MAIN -->
+  <div class="flex-grow container mx-auto px-6 py-8">
+    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+
+      <!-- INPUT SECTION -->
+      <div class="p-8 border-b border-gray-200">
+        <h2 class="text-2xl font-bold mb-6">Enter LinkedIn Profile</h2>
+
+        <div class="flex flex-col gap-4">
+
+          <!-- LinkedIn URL -->
+          <input
+            id="linkedinUrl"
+            type="text"
+            placeholder="https://www.linkedin.com/in/username/"
+            class="px-6 py-4 text-lg border rounded-lg focus:ring-2 focus:ring-blue-500"
+          />
+
+          <!-- MEETING STAGE DROPDOWN -->
+          <select
+            id="meetingStage"
+            class="px-6 py-4 text-lg border rounded-lg focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">-- Select Meeting Stage --</option>
+            <option>Introductory Discovery Call / Needs Assessment</option>
+            <option>Product Demo / Platform Walkthrough</option>
+            <option>Proposal Stage</option>
+            <option>Pricing & Negotiation Call</option>
+            <option>Decision-Maker Alignment Meeting</option>
+            <option>Closing Call</option>
+            <option>Post-Sale Onboarding Call</option>
+          </select>
+
+          <!-- BUTTON -->
+          <button
+            onclick="analyzeProfile()"
+            class="bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-lg text-lg font-semibold"
+          >
+            Analyze Profile
+          </button>
+
+          <div id="agentStatus" class="text-center text-gray-600"></div>
+        </div>
+      </div>
+
+      <!-- RESULT -->
+      <div class="p-8">
+        <div
+          id="resultBox"
+          class="bg-gray-50 rounded-xl p-8 border min-h-[300px]"
+        >
+          <p class="text-center text-gray-400">
+            Your analysis will appear here
+          </p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="bg-gray-800 text-white p-4 text-center">
+    DISC Personality Profiler © 2025
+  </div>
+</div>
+
+<script>
+  /* ================= CONFIG ================= */
+  const webhookUrl =
+    'https://api.agent.ai/v1/agent/yb610bzvrfg5mw72/webhook/8c16c359/async';
+
+  const statusUrlBase =
+    'https://api.agent.ai/v1/agent/yb610bzvrfg5mw72/webhook/8c16c359/status';
+
+  /* ================= HELPERS ================= */
+  function isValidLinkedInUrl(url) {
+    return /^https?:\/\/(www\.)?linkedin\.com\/in\/[a-zA-Z0-9\-_]+\/?$/.test(url);
+  }
+
+  /* ================= MAIN ================= */
+  async function analyzeProfile() {
+    const url = document.getElementById('linkedinUrl').value.trim();
+    const meetingStage = document.getElementById('meetingStage').value;
+    const resultBox = document.getElementById('resultBox');
+    const statusDiv = document.getElementById('agentStatus');
+
+    if (!url) {
+      resultBox.innerHTML = `<p class="text-red-600 text-center">Please enter a LinkedIn URL</p>`;
+      return;
+    }
+
+    if (!isValidLinkedInUrl(url)) {
+      resultBox.innerHTML = `<p class="text-red-600 text-center">Invalid LinkedIn URL</p>`;
+      return;
+    }
+
+    if (!meetingStage) {
+      resultBox.innerHTML = `<p class="text-red-600 text-center">Please select a meeting stage</p>`;
+      return;
+    }
+
+    resultBox.innerHTML = `
+      <div class="text-center py-12">
+        <div class="animate-spin h-12 w-12 mx-auto border-4 border-blue-500 border-t-transparent rounded-full"></div>
+        <p class="mt-4 font-bold text-gray-600">Analyzing LinkedIn & Meeting Context...</p>
+      </div>
+    `;
+
+    try {
+      statusDiv.textContent = 'Sending request to agent...';
+
+      /* 🔑 EXACT PAYLOAD YOUR AGENT EXPECTS */
+      const payload = {
+        disc_input: url,
+        user_input: meetingStage
+      };
+
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+      if (!data.run_id) throw new Error('No run_id returned');
+
+      pollStatus(data.run_id);
+
+    } catch (err) {
+      resultBox.innerHTML = `<p class="text-red-600">${err.message}</p>`;
+    }
+  }
+
+  function pollStatus(runId) {
+    const resultBox = document.getElementById('resultBox');
+    const statusDiv = document.getElementById('agentStatus');
+
+    const interval = setInterval(async () => {
+      const res = await fetch(`${statusUrlBase}/${runId}`);
+
+      if (res.status === 204) {
+        statusDiv.textContent = 'Processing...';
+        return;
+      }
+
+      if (res.status === 200) {
+        clearInterval(interval);
+        const data = await res.json();
+        const output = data.response || data.output || 'No response';
+
+        resultBox.innerHTML = `
+          <div class="space-y-4 text-gray-800">
+            ${output.split('\n').map(p => `<p>${p}</p>`).join('')}
+          </div>
+        `;
+
+        statusDiv.textContent = 'Completed';
+        document.getElementById('linkedinUrl').value = '';
+        document.getElementById('meetingStage').value = '';
+      }
+    }, 2000);
+  }
+</script>
+
+</body>
+</html>
